@@ -1,0 +1,127 @@
+# Entorno local del gimnasio: PostgreSQL 16 (db) + API FastAPI (app).
+#
+#   cp .env.example .env          # (PowerShell: Copy-Item .env.example .env)
+#   docker compose up -d --build
+#   docker compose --profile test run --rm tests
+#
+# El cliente solo habla con la API (http://localhost:8000). La base NO publica el
+# puerto 5432; para conectarse con psql se usa "docker compose exec db psql ...".
+# El README explica cómo publicarlo opcionalmente con compose.override.yaml.
+
+name: gimnasio
+
+# Configuración común de PostgreSQL (servicio de demo y servicio de pruebas).
+x-postgres: &postgres
+  image: postgres:16-alpine
+  environment:
+    POSTGRES_DB: gimnasio
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD. Copia .env.example a .env}
+    # La lee sql/01_gym_api_password.sh durante la inicialización.
+    GYM_API_PASSWORD: ${GYM_API_PASSWORD:?Falta GYM_API_PASSWORD. Copia .env.example a .env}
+  healthcheck:
+    # -h 127.0.0.1: durante initdb el servidor temporal solo escucha por socket Unix,
+    # así que la base se declara sana cuando terminaron TODOS los scripts de sql/.
+    test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U postgres -d gimnasio"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 60s
+
+# Configuración común de la API.
+x-api: &api
+  build:
+    context: ./app
+    dockerfile: Dockerfile
+  environment: &api-env
+    DB_HOST: db
+    DB_PORT: "5432"
+    DB_NAME: gimnasio
+    DB_USER: gym_api
+    GYM_API_PASSWORD: ${GYM_API_PASSWORD:?Falta GYM_API_PASSWORD. Copia .env.example a .env}
+    JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET. Copia .env.example a .env}
+    TOKEN_TTL_MINUTES: ${TOKEN_TTL_MINUTES:-60}
+  healthcheck:
+    # GET /health también comprueba la conexión con PostgreSQL.
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+    interval: 5s
+    timeout: 5s
+    retries: 20
+    start_period: 10s
+
+services:
+  db:
+    <<: *postgres
+    volumes:
+      # Persistencia: los datos sobreviven a "docker compose down" (no a "down -v").
+      - pgdata:/var/lib/postgresql/data
+      # Scripts de inicialización. Solo se ejecutan si el volumen está vacío.
+      - ./sql:/docker-entrypoint-initdb.d:ro
+
+  app:
+    <<: *api
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # Solo en localhost: las credenciales demo son públicas.
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+
+  # ---------------------------------------------------------------------------
+  # Perfil "test": pila aparte y desechable. Las pruebas nunca tocan db/pgdata.
+  #   db_test   PostgreSQL en memoria (tmpfs), inicializado con los mismos scripts.
+  #   app_test  la misma API, conectada a db_test (las pruebas HTTP escriben aquí).
+  #   tests     pytest; crea y borra su propia base gimnasio_test_<hex> en db_test.
+  # ---------------------------------------------------------------------------
+  db_test:
+    <<: *postgres
+    profiles: [test]
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./sql:/docker-entrypoint-initdb.d:ro
+
+  app_test:
+    <<: *api
+    profiles: [test]
+    environment:
+      <<: *api-env
+      DB_HOST: db_test
+    depends_on:
+      db_test:
+        condition: service_healthy
+
+  tests:
+    profiles: [test]
+    build:
+      context: ./tests
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        RUN apt-get update \
+         && apt-get install -y --no-install-recommends postgresql-client \
+         && rm -rf /var/lib/apt/lists/*
+        COPY requirements.txt /tmp/requirements.txt
+        RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore -r /tmp/requirements.txt
+    depends_on:
+      db_test:
+        condition: service_healthy
+      app_test:
+        condition: service_healthy
+    volumes:
+      - ./:/repo:ro
+    working_dir: /repo/tests
+    environment:
+      # La contraseña va en PGPASSWORD (libpq), no dentro del DSN.
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD. Copia .env.example a .env}
+      TEST_DB_ADMIN_DSN: host=db_test port=5432 user=postgres dbname=postgres
+      GYM_API_PASSWORD: ${GYM_API_PASSWORD:?Falta GYM_API_PASSWORD. Copia .env.example a .env}
+      API_URL: http://app_test:8000
+      API_DB_DSN: host=db_test port=5432 user=postgres dbname=gimnasio
+      PYTHONDONTWRITEBYTECODE: "1"
+    # Los argumentos extra se pasan a pytest:
+    #   docker compose --profile test run --rm tests -m "not api" -x
+    entrypoint: ["python", "-m", "pytest", "-p", "no:cacheprovider"]
+    command: []
+
+volumes:
+  pgdata:

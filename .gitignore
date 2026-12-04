@@ -1,0 +1,32 @@
+# Configuración local con contraseñas (se versiona solo .env.example)
+.env
+.env.*
+!.env.example
+
+# Ajustes locales de Compose (por ejemplo, publicar el puerto 5432)
+compose.override.yaml
+compose.override.yml
+docker-compose.override.yml
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+*.egg-info/
+
+# Editores y sistema
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+*.log
+
+# Definiciones de agentes de Claude Code usadas para construir el proyecto (no forman parte de él)
+.claude/

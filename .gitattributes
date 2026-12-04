@@ -1,0 +1,19 @@
+# Normaliza finales de línea. En Windows, git con core.autocrlf=true convertiría a CRLF
+# y el script de inicialización fallaría dentro del contenedor Linux ("set: -\r: invalid option").
+* text=auto
+
+*.sh        text eol=lf
+*.sql       text eol=lf
+*.py        text eol=lf
+*.yaml      text eol=lf
+*.yml       text eol=lf
+*.ini       text eol=lf
+*.txt       text eol=lf
+*.md        text eol=lf
+Dockerfile  text eol=lf
+.env.example text eol=lf
+.gitattributes text eol=lf
+.gitignore  text eol=lf
+
+*.png binary
+*.jpg binary
