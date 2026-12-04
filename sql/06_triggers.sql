@@ -304,4 +304,39 @@ CREATE TRIGGER trg_clases_validar_recursos
     BEFORE INSERT OR UPDATE OF id_sede, id_instructor ON clases
     FOR EACH ROW EXECUTE FUNCTION fn_trg_clases_validar_recursos();
 
+-- ---------------------------------------------------------------------------
+-- trg_<tabla>_notificar (R29): avisos en tiempo real con LISTEN/NOTIFY.
+-- Tras cada cambio confirmado, la base publica en el canal 'gym_cambios' qué
+-- tabla cambió, la operación y, si aplica, la clase afectada. La API escucha el
+-- canal y lo reenvía a los navegadores (GET /eventos), que recargan lo que ven.
+-- Sin datos personales en el aviso: cada cliente vuelve a consultar por la API,
+-- con su rol y RLS. NOTIFY se entrega solo al COMMIT: una operación revertida
+-- no avisa. Avisos idénticos dentro de una transacción se fusionan en uno.
+-- ---------------------------------------------------------------------------
+CREATE FUNCTION fn_trg_notificar_cambio()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_fila jsonb := to_jsonb(COALESCE(NEW, OLD));
+BEGIN
+    PERFORM pg_notify('gym_cambios', json_build_object(
+        'tabla',    TG_TABLE_NAME,
+        'op',       TG_OP,
+        'id_clase', (v_fila ->> 'id_clase')::integer
+    )::text);
+    RETURN NULL;   -- AFTER: el valor de retorno se ignora
+END;
+$$;
+COMMENT ON FUNCTION fn_trg_notificar_cambio() IS 'Publica en el canal gym_cambios cada cambio confirmado (R29).';
+
+CREATE TRIGGER trg_reservas_notificar   AFTER INSERT OR UPDATE OR DELETE ON reservas   FOR EACH ROW EXECUTE FUNCTION fn_trg_notificar_cambio();
+CREATE TRIGGER trg_clases_notificar     AFTER INSERT OR UPDATE OR DELETE ON clases     FOR EACH ROW EXECUTE FUNCTION fn_trg_notificar_cambio();
+CREATE TRIGGER trg_membresias_notificar AFTER INSERT OR UPDATE OR DELETE ON membresias FOR EACH ROW EXECUTE FUNCTION fn_trg_notificar_cambio();
+CREATE TRIGGER trg_pagos_notificar      AFTER INSERT OR UPDATE OR DELETE ON pagos      FOR EACH ROW EXECUTE FUNCTION fn_trg_notificar_cambio();
+CREATE TRIGGER trg_planes_notificar     AFTER INSERT OR UPDATE OR DELETE ON planes     FOR EACH ROW EXECUTE FUNCTION fn_trg_notificar_cambio();
+CREATE TRIGGER trg_socios_notificar     AFTER INSERT OR UPDATE OR DELETE ON socios     FOR EACH ROW EXECUTE FUNCTION fn_trg_notificar_cambio();
+CREATE TRIGGER trg_usuarios_notificar   AFTER INSERT OR UPDATE OR DELETE ON usuarios   FOR EACH ROW EXECUTE FUNCTION fn_trg_notificar_cambio();
+
 RESET ROLE;

@@ -86,8 +86,10 @@ GRANT EXECUTE ON PROCEDURE sp_cancelar_clase(INTEGER, VARCHAR, INTEGER),
                            sp_crear_usuario(VARCHAR, TEXT, VARCHAR, INTEGER, INTEGER)
       TO gym_admin;
 
--- Solo el usuario de conexión, antes de asumir un rol.
+-- Solo el usuario de conexión, antes de asumir un rol (aún no hay sesión).
 GRANT EXECUTE ON FUNCTION fn_autenticar(VARCHAR, TEXT) TO gym_api;
+GRANT EXECUTE ON PROCEDURE sp_registrar_cliente(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, TEXT, INTEGER, INTEGER)
+      TO gym_api;
 
 -- ---------------------------------------------------------------------------
 -- 4. Row Level Security (7.4). Políticas permisivas. Si app.id_socio no está

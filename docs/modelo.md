@@ -36,6 +36,8 @@ La base de datos debe garantizar estas reglas por sí misma, sin depender de que
 | CRUD de sedes, planes, actividades, instructores | Tablas con baja lógica | `/sedes`, `/planes`, `/actividades`, `/instructores` |
 | Registrar y editar socios | Tabla `socios` | `/socios` |
 | Crear usuarios | `sp_crear_usuario` | `POST /usuarios` |
+| Crear cuenta de cliente (registro público) | `sp_registrar_cliente` | `POST /auth/registro` |
+| Avisar cambios en vivo a las pantallas | `trg_<tabla>_notificar` + `pg_notify` / `LISTEN` | `GET /eventos` (SSE) |
 | Programar clases y ajustar cupo | INSERT/UPDATE en `clases` (exclusión de instructor, `trg_clases_validar_cupo`, `trg_clases_validar_recursos`) | `POST /clases`, `PATCH /clases/{id}` |
 | Vender membresía con su pago | `sp_vender_membresia` | `POST /membresias` |
 | Cancelar membresía | `sp_cancelar_membresia` | `POST /membresias/{id}/cancelar` |
@@ -445,6 +447,10 @@ Cada regla indica quién la garantiza y cómo se verifica. Los códigos de error
 
 **R27. Cambios de precio y catálogos solo por admin.** `UPDATE planes` desde `recepcion` o `cliente` falla con `42501` (403).
 
+**R28. Registro público de clientes.** Cualquiera puede crear su cuenta sin sesión. `sp_registrar_cliente` inserta el socio y llama a `sp_crear_usuario` con rol `cliente` **en la misma transacción**: si falla cualquiera de los dos (login inválido o repetido, contraseña fuera de 8 a 72, documento o email repetido, email inválido) no queda nada (`23514`/`23505`). El rol es fijo; nadie se registra como admin o recepción (la API rechaza campos extra con 422). La cuenta nace sin membresía, así que reservar da `GY002` hasta que recepción cobre un plan. Lo ejecuta solo `gym_api`, sin `SET ROLE`, igual que `fn_autenticar`.
+
+**R29. Avisos de cambios en tiempo real.** Todo INSERT, UPDATE o DELETE en `reservas`, `clases`, `membresias`, `pagos`, `planes`, `socios` y `usuarios` publica `pg_notify('gym_cambios', '{"tabla", "op", "id_clase"}')`. PostgreSQL entrega el aviso **solo al confirmar** la transacción, así que un `ROLLBACK` no avisa. El aviso no lleva datos personales: cada pantalla vuelve a consultar con su rol y RLS.
+
 ---
 
 ## 6. Objetos programables
@@ -597,6 +603,19 @@ SECURITY DEFINER; EXECUTE: gym_admin
 - **Errores:** `23514` (contraseña fuera de 8 a 72 caracteres o de más de 72 bytes, rol inválido, incoherencia rol/socio), `23505` (login o socio ya con usuario), `GY005` (socio inexistente).
 - **Uso:** `CALL sp_crear_usuario('ana', 'ana12345', 'cliente', 1, NULL);`
 
+#### `sp_registrar_cliente`
+
+```
+sp_registrar_cliente(p_documento, p_nombres, p_apellidos, p_email, p_telefono VARCHAR, p_login VARCHAR, p_password TEXT,
+                     OUT p_id_socio INTEGER, OUT p_id_usuario INTEGER)
+SECURITY DEFINER; EXECUTE: gym_api
+```
+
+- **Necesidad:** registro público (R28). `gym_api` no tiene `INSERT` sobre `socios` ni EXECUTE sobre `sp_crear_usuario`; este procedimiento es la única puerta, y solo crea clientes.
+- **Pasos:** recorta espacios, inserta el socio (`teléfono` vacío pasa a NULL) y llama a `sp_crear_usuario(..., 'cliente', id_socio)`. Sin COMMIT interno (D8): un fallo revierte ambos.
+- **Errores:** `23505` (documento, email o login repetidos), `23514` (formato de login o email, contraseña de 8 a 72).
+- **Uso:** `CALL sp_registrar_cliente('1012345678', 'Diego', 'Rojas', 'diego@correo.com', NULL, 'diego', 'diego12345', NULL, NULL);`
+
 ### 6.3 Vistas
 
 #### `vw_ocupacion_clases` (combina 5 tablas)
@@ -667,6 +686,13 @@ SECURITY DEFINER; EXECUTE: gym_admin
 - **Necesidad:** hace cumplir las reglas de 4.1 y 4.7: una sede o un instructor inactivos no reciben clases nuevas. Un CHECK no puede consultar otra tabla, así que hace falta un trigger.
 - **Comportamiento:** falla con `GY006` si `id_sede` apunta a una sede con `activa = false` o si `id_instructor` apunta a un instructor con `activo = false`.
 - **Uso:** `INSERT INTO clases (...)` con un instructor inactivo falla con `GY006`.
+
+#### `trg_<tabla>_notificar` (avisos en vivo, R29)
+
+- **Definición:** `AFTER INSERT OR UPDATE OR DELETE ... FOR EACH ROW` en `reservas`, `clases`, `membresias`, `pagos`, `planes`, `socios` y `usuarios`, todos con `fn_trg_notificar_cambio()` (INVOKER).
+- **Comportamiento:** `pg_notify('gym_cambios', json)` con `tabla`, `op` e `id_clase` (si la fila lo tiene). PostgreSQL agrupa avisos idénticos dentro de una transacción y los entrega al confirmar.
+- **Consumo:** la API abre una conexión aparte con `LISTEN gym_cambios` (no requiere privilegios) y reenvía cada aviso por `GET /eventos` (Server-Sent Events, con token). La interfaz web repinta la vista abierta.
+- **Uso:** en una sesión `LISTEN gym_cambios;` y en otra `CALL sp_reservar_clase(...)`: la primera recibe `{"tabla" : "reservas", "op" : "INSERT", "id_clase" : 290}`.
 
 ### 6.5 Catálogo de errores (contrato para la API y QA)
 
@@ -743,6 +769,8 @@ Detalles que el implementador debe respetar:
 | Marcar asistencia | sí | sí | no (42501) | RLS WITH CHECK del cliente solo admite `cancelada`; `trg_reservas_validar` repite esta regla al inicio |
 | Ver reservas | todas | todas | solo las suyas | RLS |
 | Crear usuarios, activar o desactivar | sí | no | no | `sp_crear_usuario`, UPDATE(activo) |
+| Crear su propia cuenta de cliente (sin sesión) | — | — | — | `sp_registrar_cliente`, ejecutado por `gym_api` (R28) |
+| Recibir avisos en vivo (`GET /eventos`) | sí | sí | sí | `LISTEN gym_cambios`; el aviso no trae datos (R29) |
 | Ver usuarios (sin `password_hash`) | sí | no | no | GRANT por columnas |
 
 ### 7.3 Privilegios por objeto (GRANT)
@@ -766,7 +794,7 @@ S = SELECT, I = INSERT, U = UPDATE, D = DELETE. Entre paréntesis, las columnas.
 | sp_reservar_clase | EXECUTE | EXECUTE | EXECUTE |
 | sp_vender_membresia | EXECUTE | EXECUTE | — |
 | sp_cancelar_clase, sp_cancelar_membresia, sp_crear_usuario | EXECUTE | — | — |
-| fn_autenticar | — | — | — (solo `gym_api`) |
+| fn_autenticar, sp_registrar_cliente | — | — | — (solo `gym_api`) |
 
 `sp_cancelar_membresia` es INVOKER y actualiza `membresias.estado`. Por eso `gym_admin` necesita además `U (estado)` en `membresias`. El trigger impide tocar cualquier otra columna.
 
@@ -938,7 +966,7 @@ Como admin, `CALL sp_cancelar_clase(<id clase>, 'Instructor incapacitado', NULL)
 | D15 | Respuesta cuando un cliente consulta datos de otro socio | (a) RLS devuelve 0 filas y la API responde 404. (b) Error 403. | **(a)**. RLS filtra en silencio, así que un 403 exigiría lógica extra en la API, y el 404 no revela si el recurso existe. Los 403 se reservan para acciones (`GY008`, `42501`). |
 | D16 | Quién marca asistencia (no hay rol instructor) | (a) Admin y recepción. (b) Crear rol instructor. | **(a)**. El requisito define tres roles. Un rol instructor es una extensión futura. |
 | D17 | Quién cancela membresías | (a) Solo admin. (b) También recepción. | **(a)**. Mínimo privilegio. Recepción cobra pero no anula ventas. |
-| D18 | Quién crea usuarios cliente | (a) Solo admin. (b) Recepción, solo con rol cliente. | **(a)** en v1, como pidió el usuario. La opción (b) añadiría una validación de rol dentro de `sp_crear_usuario`. |
+| D18 | Quién crea usuarios cliente | (a) Solo admin. (b) Recepción, solo con rol cliente. (c) Además, autorregistro público. | **(a) + (c)**. El admin crea usuarios de personal y de socios existentes con `sp_crear_usuario`. Desde la versión con interfaz web, cualquiera crea **su propia** cuenta de cliente con `sp_registrar_cliente` (R28), que fija el rol en `cliente` y crea el socio a la vez. |
 | D19 | Registrar quién cobró (`pagos.id_usuario_registro`) | (a) Incluir, nulo solo en el histórico. (b) No. | **(a)**. Da trazabilidad de caja a la recepción y una consulta de negocio más. Ya está en el modelo. |
 | D20 | Cambio de contraseña, bloqueo por intentos fallidos, edición de datos propios por el cliente | (a) Fuera de v1. (b) Incluir. | **(a)**. Se documentan como trabajo futuro. |
 | D21 | Dueño de los objetos | (a) Rol `gym_owner` NOLOGIN. (b) `postgres`. | **(a)**. Las funciones DEFINER no deben correr como superusuario. |

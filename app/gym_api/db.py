@@ -37,17 +37,19 @@ def _configurar(conn: Connection) -> None:
     conn.isolation_level = IsolationLevel.READ_COMMITTED  # el trigger de cupo lo exige (6.4)
 
 
+def conninfo(application_name: str = "gym_api", **extra) -> str:
+    c = config()
+    return make_conninfo(
+        host=c.db_host, port=c.db_port, dbname=c.db_name, user=c.db_user,
+        password=c.db_password, application_name=application_name, connect_timeout=5, **extra,
+    )
+
+
 def abrir_pool() -> ConnectionPool:
     global _pool
     if _pool is None:
-        c = config()
-        conninfo = make_conninfo(
-            host=c.db_host, port=c.db_port, dbname=c.db_name, user=c.db_user,
-            password=c.db_password, application_name="gym_api", connect_timeout=5,
-            options="-c statement_timeout=15000",
-        )
         _pool = ConnectionPool(
-            conninfo, min_size=1, max_size=10, timeout=10, open=False,
+            conninfo(options="-c statement_timeout=15000"), min_size=1, max_size=10, timeout=10, open=False,
             kwargs={"autocommit": True}, configure=_configurar, name="gym_api",
         )
         # wait=False: la API arranca aunque la BD aún no acepte conexiones;

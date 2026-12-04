@@ -1,6 +1,24 @@
-# Gimnasio: membresías y clases con cupo limitado en PostgreSQL
+# PULSAR Fitness Lab: membresías y clases con cupo limitado en PostgreSQL
 
-Proyecto de portafolio sobre **PostgreSQL 16**. Modela una cadena de gimnasios con varias sedes que vende membresías y ofrece clases grupales con cupo limitado. Una API pequeña en **FastAPI** expone las operaciones. Todo arranca con **Docker Compose**.
+Proyecto de portafolio sobre **PostgreSQL 16**. Modela **PULSAR Fitness Lab**, una cadena ficticia de gimnasios con varias sedes que vende membresías y ofrece clases grupales con cupo limitado. Una API en **FastAPI** expone las operaciones y una **interfaz web** permite usarlas por rol. Todo arranca con **Docker Compose**.
+
+## Interfaz web
+
+Al levantar el proyecto, abre <http://localhost:8000>. Entra con los botones de acceso rápido (usuarios demo) y cada rol ve su propio espacio:
+
+| Rol | Qué ve |
+|---|---|
+| **Cliente** | Su membresía con días restantes, clases del día con ocupación en vivo, reservar y cancelar, historial y pagos. |
+| **Recepción** | Clases de hoy, membresías por vencer, ficha de cada socio con estado de cuenta, **cobro de membresías**, registro de socios y asistencia. |
+| **Admin** | Panel con ingresos por mes y ocupación por actividad, todo lo de recepción, cancelar clases, **cambiar precios** (con la prueba del precio congelado) y usuarios. |
+
+**Crear cuenta.** En la pestaña *Crear cuenta* del inicio cualquiera se registra como cliente: `POST /auth/registro` ejecuta `CALL sp_registrar_cliente()`, que crea el socio y su usuario en una sola transacción (si el login ya existe, no queda un socio a medias) y cifra la contraseña con bcrypt dentro de PostgreSQL. La cuenta nueva entra directo y no tiene membresía: para reservar, recepción le cobra un plan.
+
+**Todo se actualiza en vivo.** Cada cambio que se confirma en la base (reservas, clases, membresías, pagos, planes, socios, usuarios) dispara un trigger `trg_<tabla>_notificar` que hace `pg_notify('gym_cambios', ...)`. La API mantiene una conexión con `LISTEN gym_cambios` y reenvía cada aviso a los navegadores conectados por **Server-Sent Events** (`GET /eventos`). Cada pantalla vuelve a consultar lo que muestra con su propio rol y RLS, así que el aviso no lleva datos personales (solo `{tabla, op, id_clase}`). Abre dos ventanas, por ejemplo Ana en una y recepción en otra: cuando una reserva, el anillo de ocupación de la otra cambia solo. Un `ROLLBACK` no avisa.
+
+Abajo hay una **Consola PostgreSQL** que muestra, por cada operación, qué objeto de la base la atendió (`CALL sp_reservar_clase()`, `vw_ocupacion_clases`, RLS…), con qué rol (`SET ROLE gym_cliente`) y el código de error cuando la base la rechaza (`GY001`, `42501`…). Los avisos que llegan por `NOTIFY` aparecen en violeta.
+
+La interfaz son tres archivos estáticos en `app/web/` (HTML, CSS y JavaScript sin dependencias) que sirve la misma API.
 
 ## Qué problema resuelve
 
@@ -14,18 +32,19 @@ Además, cada tipo de usuario debe ver y hacer solo lo suyo: un cliente no ve lo
 
 La idea central es que **la base de datos garantiza estas reglas por sí misma**, aunque la aplicación se equivoque o alguien la salte. Para eso usa triggers con bloqueo de fila, restricciones de exclusión, procedimientos almacenados, roles de PostgreSQL y Row Level Security (RLS).
 
-El modelo completo, con el **diagrama entidad-relación** (Mermaid, GitHub lo dibuja), las reglas R01 a R27, el catálogo de errores y la matriz de permisos, está en [docs/modelo.md](docs/modelo.md). El diagrama está en [la sección 2](docs/modelo.md#2-diagrama-entidad-relación).
+El modelo completo, con el **diagrama entidad-relación** (Mermaid, GitHub lo dibuja), las reglas R01 a R29, el catálogo de errores y la matriz de permisos, está en [docs/modelo.md](docs/modelo.md). El diagrama está en [la sección 2](docs/modelo.md#2-diagrama-entidad-relación).
 
 ## Arquitectura
 
 ```
-Cliente HTTP (curl, navegador, /docs)
-        │  token Bearer
-        ▼
+Navegador (interfaz web en /), curl o /docs
+        │  token Bearer          ▲ GET /eventos (Server-Sent Events)
+        ▼                        │
   app  (FastAPI, puerto 8000)        Se conecta SIEMPRE como gym_api y, en cada
         │  host "db", puerto 5432    petición: BEGIN; SET LOCAL ROLE gym_<rol>; ... COMMIT;
-        ▼
-  db   (PostgreSQL 16)               Reglas, permisos y RLS viven aquí.
+        ▼                        ▲   Una conexión aparte hace LISTEN gym_cambios.
+  db   (PostgreSQL 16)               Reglas, permisos y RLS viven aquí; los triggers
+                                     trg_<tabla>_notificar hacen pg_notify al confirmar.
 ```
 
 - El cliente solo habla con la API. **El puerto 5432 no se publica**; para inspeccionar la base se usa `docker compose exec db psql ...` (más abajo se explica cómo publicarlo si lo necesitas).
@@ -50,6 +69,8 @@ Cliente HTTP (curl, navegador, /docs)
 │   ├── 08_seed.sql               datos ficticios de demostración
 │   └── ejemplos.sql              consultas de negocio (se ejecuta a mano)
 ├── app/                  API FastAPI (paquete gym_api, Dockerfile, requirements.txt)
+│   ├── gym_api/eventos.py        LISTEN gym_cambios → GET /eventos (Server-Sent Events)
+│   └── web/                      interfaz web PULSAR (index.html, styles.css, app.js)
 └── tests/                Pruebas pytest de BD y de API (ver tests/README.md)
 ```
 
@@ -77,7 +98,7 @@ Comprueba que todo responde:
 curl http://localhost:8000/health    # {"estado":"ok","base_de_datos":"ok"}
 ```
 
-La documentación interactiva de la API está en <http://localhost:8000/docs>. El botón **Authorize** acepta cualquiera de los usuarios demo. Hay más ejemplos de peticiones, con sus respuestas esperadas, en [app/ejemplos_http.md](app/ejemplos_http.md).
+La interfaz web está en <http://localhost:8000> y la documentación interactiva de la API en <http://localhost:8000/docs>. El botón **Authorize** acepta cualquiera de los usuarios demo. Hay más ejemplos de peticiones, con sus respuestas esperadas, en [app/ejemplos_http.md](app/ejemplos_http.md).
 
 ### Qué ocurre al volver a arrancar
 
@@ -132,7 +153,7 @@ El perfil `test` levanta una pila **aparte y desechable**:
 
 Las pruebas **nunca tocan** el servicio `db` ni el volumen `pgdata`, así que tus datos de demostración quedan intactos. Los argumentos extra se pasan a pytest, por ejemplo `docker compose --profile test run --rm tests -m "not api" -x`. Las marcas y la cobertura están en [tests/README.md](tests/README.md).
 
-La primera ejecución construye las imágenes y tarda unos minutos; la suite completa (324 pruebas) tarda entre 3 y 8 minutos según el equipo. Si cambiaste el código de `app/` o `tests/requirements.txt`, reconstruye antes con `docker compose --profile test build`.
+La primera ejecución construye las imágenes y tarda unos minutos; la suite completa (353 pruebas) tarda entre 3 y 8 minutos según el equipo. Si cambiaste el código de `app/` o `tests/requirements.txt`, reconstruye antes con `docker compose --profile test build`.
 
 Al terminar, apaga la pila de pruebas:
 
@@ -167,6 +188,7 @@ Matriz resumida (completa en [docs/modelo.md, sección 7.2](docs/modelo.md#72-ma
 | Cancelar reservas | cualquiera | cualquiera | solo las suyas |
 | Marcar asistencia | sí | sí | no |
 | Crear usuarios | sí | no | no |
+| Crear su propia cuenta de cliente (sin sesión) | — | — | sí, vía `sp_registrar_cliente` |
 
 Los permisos no dependen de la API. Los imponen `GRANT` por rol y políticas RLS. Por eso un cliente que consulta el estado de cuenta de otro socio recibe 404: la fila no existe para él.
 
@@ -182,12 +204,14 @@ Los permisos no dependen de la API. Los imponen `GRANT` por rol y políticas RLS
 | Procedimiento | `sp_cancelar_clase` | Cancela una clase y libera todas sus reservas de una vez. |
 | Procedimiento | `sp_cancelar_membresia` | Cancela una membresía y las reservas futuras que dependían de ella. |
 | Procedimiento | `sp_crear_usuario` | Crea usuarios con el hash bcrypt generado en la base. |
+| Procedimiento | `sp_registrar_cliente` | Registro público: crea socio y usuario cliente en una sola transacción. Solo lo ejecuta `gym_api`. |
 | Vista | `vw_ocupacion_clases` | Ocupación por clase: actividad, sede, instructor, cupo, reservas y porcentaje. |
 | Vista | `vw_membresias_estado` | Estado de cuenta: precio acordado frente al actual, vigencia, total pagado y saldo. Respeta RLS. |
 | Trigger | `trg_reservas_validar` | Guardián del cupo. Bloquea la clase (`FOR UPDATE`) y valida cupo, vigencia y cruces de horario. |
 | Trigger | `trg_membresias_condiciones` | Congela precio y fechas al vender; impide modificarlos después. |
 | Trigger | `trg_clases_validar_cupo` | Impide bajar el cupo por debajo de las reservas existentes. |
 | Trigger | `trg_clases_validar_recursos` | Impide programar clases en una sede inactiva o con un instructor inactivo. |
+| Trigger | `trg_<tabla>_notificar` (7) | `pg_notify('gym_cambios')` al confirmar cada cambio; alimenta las pantallas en vivo. |
 
 También usa `pgcrypto`, `btree_gist` y restricciones `EXCLUDE` para impedir membresías solapadas del mismo socio y clases solapadas del mismo instructor.
 

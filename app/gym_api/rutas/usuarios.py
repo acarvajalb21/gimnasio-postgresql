@@ -73,6 +73,26 @@ async def login(request: Request):
                       expira_en_segundos=config().token_ttl_minutes * 60)
 
 
+def _registrar(d: e.RegistroIn):
+    # Como gym_api sin rol: solo puede ejecutar sp_registrar_cliente (y fn_autenticar).
+    with conexion_api() as cur:
+        return cur.execute(
+            "CALL sp_registrar_cliente(%s::varchar, %s::varchar, %s::varchar, %s::varchar, %s::varchar, "
+            "%s::varchar, %s::text, NULL, NULL)",
+            (d.documento, d.nombres, d.apellidos, d.email, d.telefono, d.login, d.password)).fetchone()
+
+
+@router.post("/auth/registro", tags=["autenticación"], response_model=e.TokenOut, status_code=status.HTTP_201_CREATED,
+             summary="Crear cuenta de cliente (sp_registrar_cliente) e iniciar sesión",
+             description="Público. Crea el socio y su usuario cliente en una transacción y devuelve un token. "
+                         "El socio nace sin membresía: para reservar debe pagarla en recepción (GY002).")
+async def registro(datos: e.RegistroIn):
+    fila = await run_in_threadpool(_registrar, datos)
+    u = Usuario(id_usuario=fila["p_id_usuario"], rol="cliente", id_socio=fila["p_id_socio"])
+    return e.TokenOut(access_token=emitir_token(u), rol=u.rol, id_socio=u.id_socio,
+                      expira_en_segundos=config().token_ttl_minutes * 60)
+
+
 @router.get("/auth/yo", tags=["autenticación"], summary="Identidad del token actual")
 def yo(u: UsuarioActual):
     return {"id_usuario": u.id_usuario, "rol": u.rol, "id_socio": u.id_socio}

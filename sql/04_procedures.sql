@@ -284,4 +284,40 @@ $$;
 COMMENT ON PROCEDURE sp_crear_usuario(VARCHAR, TEXT, VARCHAR, INTEGER, INTEGER) IS
     'Crea un usuario con contraseña bcrypt. Errores: 23514, 23505, GY005, 42501.';
 
+-- ---------------------------------------------------------------------------
+-- sp_registrar_cliente (R28): registro público desde la interfaz web.
+-- Crea el socio y su usuario cliente en UNA transacción: si el login o la
+-- contraseña no son válidos, o el documento/email/login ya existen, no queda
+-- un socio huérfano. Reutiliza sp_crear_usuario (hash bcrypt en la base).
+-- El socio nace sin membresía: para reservar debe pagar en recepción (R07).
+-- Lo ejecuta gym_api SIN rol, como fn_autenticar (aún no hay sesión).
+-- Errores: 23505 (uq_socios_documento, uq_socios_email, uq_usuarios_login),
+--          23514 (email, login o contraseña con formato inválido, nombres vacíos).
+-- ---------------------------------------------------------------------------
+CREATE PROCEDURE sp_registrar_cliente(
+    p_documento  VARCHAR,
+    p_nombres    VARCHAR,
+    p_apellidos  VARCHAR,
+    p_email      VARCHAR,
+    p_telefono   VARCHAR,
+    p_login      VARCHAR,
+    p_password   TEXT,
+    OUT p_id_socio   INTEGER,
+    OUT p_id_usuario INTEGER
+)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    INSERT INTO socios (documento, nombres, apellidos, email, telefono)
+    VALUES (btrim(p_documento), btrim(p_nombres), btrim(p_apellidos), btrim(p_email),
+            NULLIF(btrim(p_telefono), ''))
+    RETURNING id_socio INTO p_id_socio;
+
+    CALL sp_crear_usuario(p_login, p_password, 'cliente', p_id_socio, p_id_usuario);
+END;
+$$;
+COMMENT ON PROCEDURE sp_registrar_cliente(VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, VARCHAR, TEXT, INTEGER, INTEGER) IS
+    'Registro público: socio + usuario cliente en una transacción. Errores: 23505, 23514.';
+
 RESET ROLE;

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PULSAR Fitness Lab</title>
+  <meta name="description" content="Membresías y clases con cupo limitado sobre PostgreSQL 16.">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="fondo" aria-hidden="true"><div class="orbe o1"></div><div class="orbe o2"></div><div class="rejilla"></div></div>
+
+  <!-- ===================== LOGIN ===================== -->
+  <main id="pantalla-login" class="login" hidden>
+    <section class="login-hero">
+      <div class="marca grande">
+        <img src="logo.svg" alt="" width="56" height="56">
+        <div><strong>PULSAR</strong><span>Fitness Lab</span></div>
+      </div>
+      <h1>Entrena con datos.<br><span class="degradado">Reserva en tiempo real.</span></h1>
+      <p class="sub">Cada cupo, cobro y permiso lo valida PostgreSQL: triggers con bloqueo de fila, procedimientos almacenados y seguridad por filas.</p>
+      <svg class="ecg" viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 60 H170 L190 60 L205 20 L222 104 L240 8 L258 84 L272 60 H600"/>
+      </svg>
+      <ul class="hero-datos">
+        <li><b>10</b><span>tablas en 3FN</span></li>
+        <li><b>16</b><span>objetos PL/pgSQL</span></li>
+        <li><b>353</b><span>pruebas automáticas</span></li>
+      </ul>
+    </section>
+
+    <section class="login-panel vidrio">
+      <div class="pestanas" role="tablist" aria-label="Acceso">
+        <button type="button" role="tab" id="tab-entrar" aria-selected="true" aria-controls="panel-entrar">Iniciar sesión</button>
+        <button type="button" role="tab" id="tab-registro" aria-selected="false" aria-controls="panel-registro">Crear cuenta</button>
+      </div>
+
+      <div id="panel-registro" role="tabpanel" aria-labelledby="tab-registro" hidden>
+        <form id="form-registro" class="form-registro" autocomplete="off" novalidate>
+          <label>Nombres<input name="nombres" required maxlength="60" autocomplete="given-name"></label>
+          <label>Apellidos<input name="apellidos" required maxlength="60" autocomplete="family-name"></label>
+          <label>Documento<input name="documento" required maxlength="20" inputmode="numeric" placeholder="1012345678"></label>
+          <label><span>Teléfono <small>(opcional)</small></span><input name="telefono" maxlength="20" inputmode="tel" autocomplete="tel"></label>
+          <label class="ancho">Email<input name="email" type="email" required maxlength="120" autocomplete="email" placeholder="tu@correo.com"></label>
+          <label>Usuario<input name="login" required maxlength="40" autocomplete="username" placeholder="letras, números, . _ -" pattern="[A-Za-z0-9._-]{3,40}"></label>
+          <label>Contraseña<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="8 a 72 caracteres"></label>
+          <button class="btn primario ancho" type="submit"><span>Crear cuenta y entrar</span></button>
+          <p class="error-login ancho" id="error-registro" role="alert"></p>
+          <p class="nota-registro ancho">Se ejecuta <code>CALL sp_registrar_cliente()</code>: socio y usuario se crean en una sola transacción y la contraseña se cifra con bcrypt dentro de PostgreSQL. Para reservar necesitas una membresía pagada en recepción.</p>
+        </form>
+      </div>
+
+      <div id="panel-entrar" role="tabpanel" aria-labelledby="tab-entrar">
+      <form id="form-login" autocomplete="off">
+        <label>Usuario<input name="login" required autocomplete="username" placeholder="ana"></label>
+        <label>Contraseña<input name="password" type="password" required autocomplete="current-password" placeholder="••••••••"></label>
+        <button class="btn primario ancho" type="submit"><span>Entrar</span></button>
+        <p class="error-login" id="error-login" role="alert"></p>
+      </form>
+      <div class="demo">
+        <p>Acceso rápido de demostración <small>(solo desarrollo)</small></p>
+        <div class="chips" id="chips-demo"></div>
+      </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== APLICACIÓN ===================== -->
+  <div id="pantalla-app" class="app" hidden>
+    <aside class="lateral">
+      <div class="marca">
+        <img src="logo.svg" alt="" width="36" height="36">
+        <div><strong>PULSAR</strong><span>Fitness Lab</span></div>
+      </div>
+      <nav id="menu" aria-label="Secciones"></nav>
+      <div class="lateral-pie">
+        <div class="usuario">
+          <div class="avatar" id="avatar"></div>
+          <div><strong id="usuario-nombre"></strong><span id="usuario-rol" class="rol"></span></div>
+        </div>
+        <button class="btn fantasma ancho" id="btn-salir">Cerrar sesión</button>
+      </div>
+    </aside>
+
+    <div class="principal">
+      <header class="barra">
+        <div>
+          <h1 id="titulo-vista"></h1>
+          <p id="subtitulo-vista"></p>
+        </div>
+        <div class="barra-der">
+          <span class="en-vivo" id="en-vivo" data-estado="conectando" title="LISTEN gym_cambios"><i></i> <span id="en-vivo-txt">Conectando…</span></span>
+          <time id="reloj" class="reloj"></time>
+        </div>
+      </header>
+      <section id="vista" class="vista" aria-live="polite"></section>
+    </div>
+  </div>
+
+  <!-- Consola: muestra qué objeto de la base ejecutó cada operación -->
+  <aside id="consola" class="consola" hidden>
+    <button class="consola-tirador" id="consola-tirador" aria-expanded="false">
+      <span class="punto"></span> Consola PostgreSQL <small id="consola-cuenta">0 operaciones</small>
+      <span class="flecha">▲</span>
+    </button>
+    <div class="consola-cuerpo"><ol id="consola-lista"></ol></div>
+  </aside>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-caja vidrio" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+      <button class="cerrar" id="modal-cerrar" aria-label="Cerrar">✕</button>
+      <h2 id="modal-titulo"></h2>
+      <div id="modal-cuerpo"></div>
+    </div>
+  </div>
+
+  <div id="avisos" class="avisos" aria-live="assertive"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

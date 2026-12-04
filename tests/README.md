@@ -1,7 +1,7 @@
 # Pruebas de QA (tests/)
 
 Pruebas independientes que verifican que la base de datos y la API cumplen las reglas
-R01–R27, los errores GY001–GY008 y la matriz de permisos de `docs/modelo.md`.
+R01–R29, los errores GY001–GY008 y la matriz de permisos de `docs/modelo.md`.
 Los resultados esperados se derivaron del modelo, no de la implementación.
 Cada fallo indica la regla incumplida, por ejemplo `[R10/GY001] ...`.
 
@@ -78,6 +78,7 @@ Marcas: `api`, `seed`, `concurrencia` y `gym_api`. Por ejemplo, `-m "not api"`.
 | `test_permisos.py` | Matriz de la sección 7.2/7.3: 33 operaciones por 3 roles, más RLS del cliente (R24), fail-closed (R23), R25 y `gym_api` sin `SET ROLE` |
 | `test_concurrencia.py` | Último cupo con dos conexiones: la segunda espera y falla con GY001. Ráfaga de 8 solicitudes sobre 3 cupos. Cambio de cupo frente a reserva en ambos órdenes (R11). Dos ventas simultáneas al mismo socio (R04/R06) |
 | `test_demo_seed.py` | Pasos 1 a 7 y paso opcional B de la sección 9, sobre el seed y revertidos |
+| `test_registro_y_avisos.py` | `sp_registrar_cliente`: socio y usuario cliente con bcrypt, normalización, sin membresía, **atomicidad** ante login inválido o repetido, contraseña corta y email inválido (no queda socio huérfano), duplicados 23505, y `gym_api` solo por el procedimiento (R28). `LISTEN gym_cambios`: payload `{tabla, op, id_clase}` sin datos personales, ningún aviso tras `ROLLBACK`, los 7 triggers. API: `POST /auth/registro` (201, login posterior, 409, campos extra como `rol` → 422, RLS del registrado) y `GET /eventos` (401 sin token; un registro hecho por otro usuario llega por SSE) (R29) |
 | `test_api.py` | Login, reserva, verificación en BD, duplicado 409, GY001 409, GY008 403, estado de cuenta ajeno 404, asistencia del cliente 403, cancelación y verificación en BD, y 401 |
 
 ## Interpretaciones de QA donde el modelo no es explícito

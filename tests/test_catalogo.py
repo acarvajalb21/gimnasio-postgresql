@@ -38,6 +38,9 @@ def test_rls_habilitado_y_no_forzado(db, tabla):
     ("membresias", "trg_membresias_condiciones"),
     ("reservas", "trg_reservas_validar"),
     ("clases", "trg_clases_validar_cupo"),
+    ("clases", "trg_clases_validar_recursos"),
+    ("reservas", "trg_reservas_notificar"),
+    ("socios", "trg_socios_notificar"),
 ])
 def test_triggers_existen(db, tabla, trigger):
     n = one(db, "SELECT count(*) FROM pg_trigger WHERE tgrelid = %s::regclass AND tgname = %s AND NOT tgisinternal",
@@ -57,6 +60,8 @@ OBJETOS = [
     ("sp_cancelar_clase", "p", False),
     ("sp_cancelar_membresia", "p", False),
     ("sp_crear_usuario", "p", True),
+    ("sp_registrar_cliente", "p", True),
+    ("fn_trg_notificar_cambio", "f", False),
     ("fn_trg_reservas_validar", "f", True),
     ("fn_trg_clases_validar_cupo", "f", True),
     ("fn_trg_membresias_condiciones", "f", False),

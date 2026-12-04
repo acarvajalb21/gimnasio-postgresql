@@ -190,5 +190,20 @@ class UsuarioIn(Entrada):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
 
+class RegistroIn(Entrada):
+    """Registro público: crea socio + usuario cliente (sp_registrar_cliente)."""
+    documento: str = _texto(20)
+    nombres: str = _texto(60)
+    apellidos: str = _texto(60)
+    email: str = _texto(120)
+    telefono: Optional[str] = _texto(20, default=None)
+    login: str = _texto(40)
+    password: str = Field(max_length=200, description="8 a 72 caracteres", json_schema_extra={"format": "password"})
+
+    # Sin recortar: la contraseña se guarda tal cual (como en /auth/login). sp_registrar_cliente
+    # y sp_crear_usuario aplican btrim a los demás campos.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
+
+
 class UsuarioPatch(Entrada):
     activo: bool
