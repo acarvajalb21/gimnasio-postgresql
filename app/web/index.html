@@ -3,34 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PULSAR Fitness Lab</title>
-  <meta name="description" content="Membresías y clases con cupo limitado sobre PostgreSQL 16.">
+  <title>PULSAR Fitness Lab · Reservas y membresías</title>
+  <meta name="description" content="PULSAR Fitness Lab: reserva clases con cupo limitado y consulta tu plan. Cada cupo, cobro y permiso lo valida PostgreSQL 16.">
+  <meta name="theme-color" content="#141518">
+  <script>
+    /* tema antes del primer pintado: la elección guardada manda; si no hay, la del sistema */
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("pulsar-tema"); } catch (e) {}
+      if (t !== "dia" && t !== "noche") t = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "dia" : "noche";
+      document.documentElement.setAttribute("data-tema", t);
+      if (t === "dia") document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f2efe8");
+    })();
+  </script>
   <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preload" href="fuentes/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="fondo" aria-hidden="true"><div class="orbe o1"></div><div class="orbe o2"></div><div class="rejilla"></div></div>
-
   <!-- ===================== LOGIN ===================== -->
   <main id="pantalla-login" class="login" hidden>
-    <section class="login-hero">
-      <div class="marca grande">
-        <img src="logo.svg" alt="" width="56" height="56">
-        <div><strong>PULSAR</strong><span>Fitness Lab</span></div>
-      </div>
-      <h1>Entrena con datos.<br><span class="degradado">Reserva en tiempo real.</span></h1>
-      <p class="sub">Cada cupo, cobro y permiso lo valida PostgreSQL: triggers con bloqueo de fila, procedimientos almacenados y seguridad por filas.</p>
-      <svg class="ecg" viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 60 H170 L190 60 L205 20 L222 104 L240 8 L258 84 L272 60 H600"/>
-      </svg>
-      <ul class="hero-datos">
-        <li><b>10</b><span>tablas en 3FN</span></li>
-        <li><b>16</b><span>objetos PL/pgSQL</span></li>
-        <li><b>353</b><span>pruebas automáticas</span></li>
-      </ul>
-    </section>
+    <a class="marca login-marca" href="./" aria-label="PULSAR Fitness Lab, inicio">
+      <img src="logo.svg" alt="" width="36" height="36"><span><b>PULSAR</b><small>Fitness Lab</small></span>
+    </a>
 
-    <section class="login-panel vidrio">
+    <button type="button" class="tema-btn login-tema" data-tema-btn aria-pressed="false" title="Cambiar a modo día">
+      <span class="sr">Modo día</span>
+      <span class="tema-pista" aria-hidden="true"><i class="tema-perilla"></i>
+        <svg class="sol" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.4"/><path d="M10 1.9v2.2M10 15.9v2.2M1.9 10h2.2M15.9 10h2.2M4.3 4.3l1.55 1.55M14.15 14.15l1.55 1.55M4.3 15.7l1.55-1.55M14.15 5.85l1.55-1.55"/></svg>
+        <svg class="luna" viewBox="0 0 20 20"><path d="M16.2 12.4A6.6 6.6 0 0 1 7.6 3.8a6.6 6.6 0 1 0 8.6 8.6Z"/></svg>
+      </span>
+    </button>
+
+    <div class="login-escena" id="disco-login" aria-hidden="true"></div>
+
+    <h1 class="login-titular">Separa tu cupo antes de que se&nbsp;llene.</h1>
+
+    <div class="login-detalle">
+      <p class="login-bajada">Spinning, funcional, pilates, zumba y yoga en Chapinero, Norte y Laureles. Cuando reservas, PostgreSQL bloquea la clase, revisa tu plan y te confirma el cupo en el acto.</p>
+      <section class="codigo" aria-labelledby="t-codigo">
+        <h2 id="t-codigo">El color de cada clase es el de su disco</h2>
+        <ul>
+          <li><span class="act c-funcional">Funcional</span><span class="kg num">25 kg</span><span>intensidad alta</span></li>
+          <li><span class="act c-spinning">Spinning</span><span class="kg num">20 kg</span><span>intensidad alta</span></li>
+          <li><span class="act c-pilates">Pilates</span><span class="kg num">15 kg</span><span>intensidad media</span></li>
+          <li><span class="act c-zumba">Zumba</span><span class="kg num">10 kg</span><span>intensidad media</span></li>
+          <li><span class="act c-yoga">Yoga</span><span class="kg num">5 kg</span><span>intensidad baja</span></li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="acceso panel" aria-label="Acceso">
       <div class="pestanas" role="tablist" aria-label="Acceso">
         <button type="button" role="tab" id="tab-entrar" aria-selected="true" aria-controls="panel-entrar">Iniciar sesión</button>
         <button type="button" role="tab" id="tab-registro" aria-selected="false" aria-controls="panel-registro">Crear cuenta</button>
@@ -38,78 +61,84 @@
 
       <div id="panel-registro" role="tabpanel" aria-labelledby="tab-registro" hidden>
         <form id="form-registro" class="form-registro" autocomplete="off" novalidate>
-          <label>Nombres<input name="nombres" required maxlength="60" autocomplete="given-name"></label>
-          <label>Apellidos<input name="apellidos" required maxlength="60" autocomplete="family-name"></label>
-          <label>Documento<input name="documento" required maxlength="20" inputmode="numeric" placeholder="1012345678"></label>
-          <label><span>Teléfono <small>(opcional)</small></span><input name="telefono" maxlength="20" inputmode="tel" autocomplete="tel"></label>
-          <label class="ancho">Email<input name="email" type="email" required maxlength="120" autocomplete="email" placeholder="tu@correo.com"></label>
-          <label>Usuario<input name="login" required maxlength="40" autocomplete="username" placeholder="letras, números, . _ -" pattern="[A-Za-z0-9._-]{3,40}"></label>
-          <label>Contraseña<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="8 a 72 caracteres"></label>
-          <button class="btn primario ancho" type="submit"><span>Crear cuenta y entrar</span></button>
+          <label class="campo">Nombres<input name="nombres" required maxlength="60" autocomplete="given-name"></label>
+          <label class="campo">Apellidos<input name="apellidos" required maxlength="60" autocomplete="family-name"></label>
+          <label class="campo">Documento<input name="documento" required maxlength="20" inputmode="numeric" placeholder="1012345678"></label>
+          <label class="campo"><span>Teléfono <small>(opcional)</small></span><input name="telefono" maxlength="20" inputmode="tel" autocomplete="tel"></label>
+          <label class="campo ancho">Email<input name="email" type="email" required maxlength="120" autocomplete="email" placeholder="tu@correo.com"></label>
+          <label class="campo">Usuario<input name="login" required maxlength="40" autocomplete="username" placeholder="letras, números, . _ -" pattern="[A-Za-z0-9._\-]{3,40}"></label>
+          <label class="campo">Contraseña<input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" placeholder="8 a 72 caracteres"></label>
+          <button class="btn primario ancho entrar" type="submit"><span>Crear cuenta y entrar</span></button>
           <p class="error-login ancho" id="error-registro" role="alert"></p>
           <p class="nota-registro ancho">Se ejecuta <code>CALL sp_registrar_cliente()</code>: socio y usuario se crean en una sola transacción y la contraseña se cifra con bcrypt dentro de PostgreSQL. Para reservar necesitas una membresía pagada en recepción.</p>
         </form>
       </div>
 
       <div id="panel-entrar" role="tabpanel" aria-labelledby="tab-entrar">
-      <form id="form-login" autocomplete="off">
-        <label>Usuario<input name="login" required autocomplete="username" placeholder="ana"></label>
-        <label>Contraseña<input name="password" type="password" required autocomplete="current-password" placeholder="••••••••"></label>
-        <button class="btn primario ancho" type="submit"><span>Entrar</span></button>
-        <p class="error-login" id="error-login" role="alert"></p>
-      </form>
-      <div class="demo">
-        <p>Acceso rápido de demostración <small>(solo desarrollo)</small></p>
-        <div class="chips" id="chips-demo"></div>
-      </div>
+        <form id="form-login" autocomplete="off">
+          <label class="campo">Usuario<input name="login" required autocomplete="username" placeholder="tu usuario"></label>
+          <label class="campo">Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
+          <button class="btn primario ancho entrar" type="submit"><span>Entrar</span></button>
+          <p class="error-login" id="error-login" role="alert"></p>
+        </form>
+        <div class="demo">
+          <p>Acceso rápido de demostración <small>(solo en desarrollo)</small></p>
+          <div class="chips" id="chips-demo"></div>
+        </div>
       </div>
     </section>
+
+    <p class="login-pie"><b>PULSAR es un gimnasio ficticio.</b> Es una pieza de portafolio de your IdeA: cada cupo, cobro y permiso lo decide PostgreSQL 16 detrás de una API en FastAPI.</p>
   </main>
 
   <!-- ===================== APLICACIÓN ===================== -->
   <div id="pantalla-app" class="app" hidden>
-    <aside class="lateral">
-      <div class="marca">
-        <img src="logo.svg" alt="" width="36" height="36">
-        <div><strong>PULSAR</strong><span>Fitness Lab</span></div>
-      </div>
-      <nav id="menu" aria-label="Secciones"></nav>
-      <div class="lateral-pie">
-        <div class="usuario">
-          <div class="avatar" id="avatar"></div>
-          <div><strong id="usuario-nombre"></strong><span id="usuario-rol" class="rol"></span></div>
+    <header class="barra">
+      <a class="marca" href="#inicio" aria-label="PULSAR Fitness Lab, ir al panel">
+        <img src="logo.svg" alt="" width="34" height="34"><span><b>PULSAR</b><small>Fitness Lab</small></span>
+      </a>
+      <nav id="menu" class="nav" aria-label="Secciones"></nav>
+      <div class="barra-der">
+        <span class="en-vivo" id="en-vivo" data-estado="conectando" title="LISTEN gym_cambios" role="status"><i aria-hidden="true"></i><span id="en-vivo-txt">Conectando…</span></span>
+        <time id="reloj" class="reloj num"></time>
+        <button type="button" class="tema-btn" data-tema-btn aria-pressed="false" title="Cambiar a modo día">
+      <span class="sr">Modo día</span>
+      <span class="tema-pista" aria-hidden="true"><i class="tema-perilla"></i>
+        <svg class="sol" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.4"/><path d="M10 1.9v2.2M10 15.9v2.2M1.9 10h2.2M15.9 10h2.2M4.3 4.3l1.55 1.55M14.15 14.15l1.55 1.55M4.3 15.7l1.55-1.55M14.15 5.85l1.55-1.55"/></svg>
+        <svg class="luna" viewBox="0 0 20 20"><path d="M16.2 12.4A6.6 6.6 0 0 1 7.6 3.8a6.6 6.6 0 1 0 8.6 8.6Z"/></svg>
+      </span>
+    </button>
+        <div class="quien">
+          <span class="avatar" id="avatar" aria-hidden="true"></span>
+          <span class="quien-txt"><b id="usuario-nombre"></b><small id="usuario-rol" class="rol"></small></span>
+          <button class="btn mini fantasma" id="btn-salir">Salir</button>
         </div>
-        <button class="btn fantasma ancho" id="btn-salir">Cerrar sesión</button>
       </div>
-    </aside>
+    </header>
 
-    <div class="principal">
-      <header class="barra">
-        <div>
-          <h1 id="titulo-vista"></h1>
-          <p id="subtitulo-vista"></p>
-        </div>
-        <div class="barra-der">
-          <span class="en-vivo" id="en-vivo" data-estado="conectando" title="LISTEN gym_cambios"><i></i> <span id="en-vivo-txt">Conectando…</span></span>
-          <time id="reloj" class="reloj"></time>
-        </div>
-      </header>
+    <main class="principal">
+      <div class="cabecera-vista">
+        <h1 id="titulo-vista" tabindex="-1"></h1>
+        <p id="subtitulo-vista"></p>
+      </div>
       <section id="vista" class="vista" aria-live="polite"></section>
-    </div>
+    </main>
   </div>
 
   <!-- Consola: muestra qué objeto de la base ejecutó cada operación -->
-  <aside id="consola" class="consola" hidden>
-    <button class="consola-tirador" id="consola-tirador" aria-expanded="false">
-      <span class="punto"></span> Consola PostgreSQL <small id="consola-cuenta">0 operaciones</small>
-      <span class="flecha">▲</span>
+  <aside id="consola" class="consola" aria-label="Consola PostgreSQL" hidden>
+    <button class="tirador" id="consola-tirador" aria-expanded="false" aria-controls="consola-cuerpo">
+      <b>Consola PostgreSQL</b>
+      <small id="consola-cuenta">0 operaciones</small>
+      <span class="ult" id="consola-ultima"></span>
+      <span class="abrir" aria-hidden="true"><span class="t-abrir">Abrir</span><span class="t-cerrar">Cerrar</span></span>
     </button>
-    <div class="consola-cuerpo"><ol id="consola-lista"></ol></div>
+    <div class="consola-cuerpo" id="consola-cuerpo"><ol id="consola-lista"></ol></div>
   </aside>
 
   <div id="modal" class="modal" hidden>
-    <div class="modal-caja vidrio" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
-      <button class="cerrar" id="modal-cerrar" aria-label="Cerrar">✕</button>
+    <div class="modal-caja panel" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+      <button class="cerrar" id="modal-cerrar" aria-label="Cerrar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
       <h2 id="modal-titulo"></h2>
       <div id="modal-cuerpo"></div>
     </div>

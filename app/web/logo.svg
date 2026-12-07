@@ -1,12 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#22d3ee"/>
-      <stop offset="1" stop-color="#a78bfa"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="#0b1120" stroke="url(#g)" stroke-width="2.5"/>
-  <circle cx="32" cy="32" r="19" fill="none" stroke="url(#g)" stroke-width="1.5" opacity=".35"/>
-  <path d="M8 34 H20 L24 34 L28 20 L33 46 L38 16 L42 34 H56" fill="none" stroke="url(#g)"
-        stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 34">
+  <!-- PULSAR · disco olímpico: caucho, marcas de pintura e inserto de acero -->
+  <circle cx="17" cy="17" r="16.25" fill="#1c1e21" stroke="#3d424a" stroke-width="1.5"/>
+  <circle cx="17" cy="17" r="12.5" fill="none" stroke="#e9e6df" stroke-width="2.4" stroke-dasharray="13.6 2.1"/>
+  <circle cx="17" cy="17" r="6" fill="#c9ccd0"/>
+  <circle cx="17" cy="17" r="6" fill="none" stroke="#eceef0" stroke-opacity=".6" stroke-width=".8"/>
+  <circle cx="17" cy="17" r="2.4" fill="#141518"/>
 </svg>
